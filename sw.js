@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vipin-eagle-v3';
+const CACHE_NAME = 'vipin-eagle-v4';
 const ASSETS = [
     './',
     './index.html',
