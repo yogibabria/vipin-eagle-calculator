@@ -18,28 +18,13 @@
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="app-container">
-        <header class="app-header">
-            <div class="header-branding">
-                <img src="icon.svg" alt="Vipin Eagle Logo" class="app-logo">
-                <div>
-                    <h1>Vipin Eagle Calculator</h1>
-                    <p class="subtitle">Offline Area & Measurement Converter</p>
-                </div>
-            </div>
-        </header>
-        
-        <main id="rows-container">
-            <!-- Rows will be dynamically injected here by JS -->
-        </main>
-    </div>
-
-    <!-- Fixed Bottom Single-Row Total Area Overlay -->
+    <!-- Fixed Top Single-Row Running Total Area Overlay -->
     <div id="total-area-container" class="total-area-overlay">
         <div class="total-overlay-content">
             <div class="total-label-badge">
                 <span class="total-icon">Σ</span>
                 <span class="total-title">Total Area</span>
+                <span id="total-rows-count" class="total-count-badge">1 Row</span>
             </div>
             <div class="total-metrics-row">
                 <span class="total-pill metric-m">
@@ -53,6 +38,22 @@
                 </span>
             </div>
         </div>
+    </div>
+
+    <div class="app-container">
+        <header class="app-header">
+            <div class="header-branding">
+                <img src="icon.svg" alt="Vipin Eagle Logo" class="app-logo">
+                <div>
+                    <h1>Vipin Eagle Calculator</h1>
+                    <p class="subtitle">Offline Area & Measurement Converter</p>
+                </div>
+            </div>
+        </header>
+        
+        <main id="rows-container">
+            <!-- Paginated Active Row Page injected by JS -->
+        </main>
     </div>
 
     <!-- Calculator Modal -->

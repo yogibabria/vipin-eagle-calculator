@@ -4,7 +4,7 @@ description: >-
   Complete operations manual, architectural guide, measurement formulas, PWA lifecycle, and deployment runbook
   for the Vipin Eagle Calculator offline area converter platform (ViPin Carpets & Eagle Carpets).
   Use whenever developing features, modifying unit conversion rules, updating the senior accessibility keypad,
-  refining the 2-column result layout, tweaking haptics/animations, debugging PWA caching, or deploying to GitHub Pages/Netlify.
+  refining the paginated single-row page layout, tweaking haptics/animations, debugging PWA caching, or deploying to GitHub Pages/Netlify.
 ---
 
 # Vipin Eagle Calculator Operations & Architectural Manual
@@ -12,7 +12,7 @@ description: >-
 This skill provides the comprehensive operations guide, technical architecture, mathematical standards, and deployment procedures for the **Vipin Eagle Calculator** platform:
 * **Target GitHub Repository:** `https://github.com/yogibabria/vipin-eagle-calculator`
 * **Brand Entities:** ViPin Carpets & Eagle Carpets Sdn. Bhd.
-* **Platform Scope:** High-accessibility, zero-dependency, offline-first Progressive Web App (PWA) for field measurement and square area calculation across Windows, iOS, and Android.
+* **Platform Scope:** High-accessibility, zero-dependency, offline-first Progressive Web App (PWA) with paginated row presentation (1 Row = 1 Page) and fixed top running total overlay.
 
 ---
 
@@ -22,7 +22,8 @@ Vipin Eagle Calculator is built with a zero-runtime dependency design, ensuring 
 
 ### Core Stack
 * **Runtime:** Pure HTML5, Modern ECMAScript (Vanilla JS), CSS3 Variables & Flexbox/Grid.
-* **Offline Storage & Caching:** Service Worker API (`Cache-First` strategy with explicit versioning `vipin-eagle-v2`).
+* **Architecture Pattern:** Paginated Single-Row View (`1 Row = 1 Page`) with instant "Page Down" on row addition.
+* **Offline Storage & Caching:** Service Worker API (`Cache-First` strategy with explicit versioning `vipin-eagle-v3`).
 * **PWA Engine:** Web App Manifest (`manifest.json`) running in `standalone` display mode.
 * **Iconography:** Scalable Vector Graphics (`icon.svg`) with 192x192 and 512x512 raster fallbacks.
 * **Color Palette (Brand Standard):**
@@ -32,7 +33,27 @@ Vipin Eagle Calculator is built with a zero-runtime dependency design, ensuring 
 
 ---
 
-## 2. Mathematical Formulas & Conversion Engine
+## 2. Paginated Row Experience & Top Overlay
+
+### Paginated Workflow (1 Row = 1 Page)
+* Each measurement entry row occupies its own dedicated view/page, preventing cognitive overload and visual clutter for senior users.
+* **Pagination Bar:** Positioned at the top of the active row page with `◀ Prev Row`, `Row X of Y`, and `Next Row ▶` navigation controls.
+* **"Add New Row (Page Down)" Action:** Positioned prominently at the bottom of the current row page. When tapped:
+  1. A new row is instantiated in the `rows` dataset.
+  2. `currentPageIndex` is set to `rows.length - 1` (immediately pages down / forward).
+  3. Tactile haptic vibration is triggered (`navigator.vibrate([45, 30, 45])`).
+  4. Smooth page-entry animation (`@keyframes pageSlideUp`) brings the fresh row into focus.
+  5. The viewport automatically scrolls to the top of the new page.
+
+### Fixed Top Running Total Area Overlay
+* **Positioning:** Pinned permanently to the top of the viewport (`position: fixed; top: 0; left: 0; right: 0; z-index: 950`).
+* **Global Aggregation:** Continuously sums the square meters and square feet across **ALL** active rows, regardless of which page the user is currently viewing.
+* **Status Badge:** Displays the count of completed rows (e.g., `2 of 3 Rows`) alongside the total metrics on a single horizontal bar.
+* **Clearance:** When the top overlay is visible, `.app-container` applies `padding-top: 68px` to guarantee zero visual occlusion of the header or active row page.
+
+---
+
+## 3. Mathematical Formulas & Conversion Engine
 
 All calculations are executed in millimeters ($mm$) as the internal canonical base unit, then converted outwards to target units.
 
@@ -63,45 +84,21 @@ When the unit selector is set to `ft_in`:
 * **Row Area:** Computed only when both **Width** and **Length** inputs have valid values:
   $$\text{Area (sq m)} = \frac{\text{Width}_{mm} \times \text{Length}_{mm}}{1,000,000}$$
   $$\text{Area (sq ft)} = \text{Area (sq m)} \times 10.7639$$
-* **Running Total:** Continuously sums `totalAreaSqM` and `totalAreaSqFt` across all rows with both inputs completed. If no rows have both inputs, the bottom overlay remains cleanly hidden.
+* **Running Total:** Continuously sums `totalAreaSqM` and `totalAreaSqFt` across all rows with both inputs completed.
 
 ---
 
-## 3. UI/UX & Senior Accessibility Standards
+## 4. UI/UX & Senior Accessibility Standards
 
 The application is tailored for older professionals and onsite contractors:
 
 ### Accessibility Guidelines
 1. **Large Typographic Scale:** Base font size $\ge 18\text{px}$, inputs $\ge 1.5\text{rem}$, display screen $\ge 2.4\text{rem}$.
 2. **On-Screen Keypad Modal:** Tapping any measurement input launches a high-contrast touch keypad modal with oversized buttons ($1.8\text{rem}$), avoiding small mobile system keyboards.
-3. **Dynamic Row Creation & Tactile Feedback:**
-   * **Haptic Vibration:** When the user taps "Add New Row", `navigator.vibrate([45, 30, 45])` triggers a physical double-pulse.
-   * **Visual Animation:** The newly created card triggers `@keyframes rowAddPulse` with a golden glow and smooth scale transition.
-   * **Auto-Scroll:** The viewport smoothly centers the newly added row (`scrollIntoView({ behavior: 'smooth', block: 'center' })`).
-
-### Two-Column Output Structure
-Inside every row card:
-* **Left Column (`results-col-left`):** Displays the calculated **Area** (Square Meters & Square Feet). If only one dimension is entered, displays an instructive placeholder.
-* **Right Column (`results-col-right`):** Displays the **Width** and **Length** conversion cards (mm, cm, m, in, ft & in, yd/ft/in).
-* On narrow mobile viewports ($< 680\text{px}$), the grid gracefully stacks while preserving full legibility.
-
-### Fixed Bottom Single-Row Total Overlay
-* **Container:** `#total-area-container.total-area-overlay` pinned with `position: fixed; bottom: 0; left: 0; right: 0; z-index: 950`.
-* **Single-Row Layout:** Styled with dark navy background, $3.5\text{px}$ golden top border, and compact metric badges so the total fits on a single horizontal row across all screen sizes.
-* **Clearance:** `.app-container` maintains `padding-bottom: 130px` to guarantee zero visual occlusion of lower content.
-
----
-
-## 4. PWA Offline & Service Worker Engine
-
-* **Service Worker (`sw.js`):**
-  * Cache key: `vipin-eagle-v2`
-  * Cached assets: `./`, `index.html`, `styles.css`, `app.js`, `manifest.json`, `icon.svg`, `icon-192.png`, `icon-512.png`.
-  * `skipWaiting()` and `clients.claim()` enabled for instant updates.
-* **Web App Manifest (`manifest.json`):**
-  * `display: standalone`
-  * Theme color: `#0A1128`
-  * Vector icon entry: `icon.svg` with `purpose: "any maskable"`.
+3. **Two-Column Output Structure:**
+   * **Left Column (`results-col-left`):** Displays the calculated **Area** (Square Meters & Square Feet).
+   * **Right Column (`results-col-right`):** Displays the **Width** and **Length** conversion cards (mm, cm, m, in, ft & in, yd/ft/in).
+   * On narrow mobile viewports ($< 680\text{px}$), the grid gracefully stacks while preserving full legibility.
 
 ---
 
@@ -112,15 +109,10 @@ Inside every row card:
 * **PowerShell Web Server:** Run `server.ps1` to test PWA installation on `http://localhost:8080`.
 
 ### Git & GitHub Deployment
-1. Initialize repository and push to GitHub:
+1. Run [`git-setup.bat`](file:///D:/Downloads/Area%20Converter%20Calculator/git-setup.bat) or run:
    ```bash
-   git init
-   git branch -M main
-   git add .
-   git commit -m "feat: Vipin Eagle Calculator PWA initial release"
-   git remote add origin https://github.com/yogibabria/vipin-eagle-calculator.git
+   git add -A
+   git commit -m "feat: paginated row pages with fixed top running total overlay"
    git push -u origin main
    ```
-   *(Or double-click `git-setup.bat` / run `git-setup.ps1`)*.
-2. In GitHub Repository Settings $\rightarrow$ **Pages** $\rightarrow$ Set branch to `main` / `root` to enable free public HTTPS hosting.
-3. On Mobile Safari / Chrome, visit the hosted URL and tap **Add to Home Screen** for full offline capability.
+2. Enable GitHub Pages in repository settings for live HTTPS installation on iOS and Android.

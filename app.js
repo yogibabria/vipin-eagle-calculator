@@ -1,7 +1,7 @@
 let rows = [];
 let rowIdCounter = 0;
 let activeInputId = null;
-let lastAddedRowId = null;
+let currentPageIndex = 0; // 0-indexed: 0 = Row 1, 1 = Row 2, etc.
 
 // Calculator State
 let calcValue = '0';
@@ -31,10 +31,10 @@ function triggerHaptic(pattern = [30, 20, 30]) {
 // Initialize App
 document.addEventListener('DOMContentLoaded', () => {
     setupCalculator();
-    addRow(false); // Add initial row without vibration/scroll
+    addRow(false); // Add initial row without vibration/jump
 });
 
-function addRow(shouldAnimate = true) {
+function addRow(shouldPageDown = true) {
     const id = rowIdCounter++;
     rows.push({
         id,
@@ -48,20 +48,19 @@ function addRow(shouldAnimate = true) {
         unit2: 'm'
     });
 
-    if (shouldAnimate) {
-        lastAddedRowId = id;
+    if (shouldPageDown) {
+        // Page down immediately to the newly created row!
+        currentPageIndex = rows.length - 1;
         triggerHaptic([45, 30, 45]);
-    } else {
-        lastAddedRowId = null;
     }
 
     renderRows();
 
-    if (shouldAnimate) {
+    if (shouldPageDown) {
         requestAnimationFrame(() => {
-            const newCard = document.getElementById(`row-card-${id}`);
-            if (newCard) {
-                newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const container = document.getElementById('rows-container');
+            if (container) {
+                container.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
         });
     }
@@ -70,7 +69,33 @@ function addRow(shouldAnimate = true) {
 function removeRow(id) {
     triggerHaptic(25);
     rows = rows.filter(r => r.id !== id);
+
+    // If all rows were removed, re-add one
+    if (rows.length === 0) {
+        addRow(false);
+        return;
+    }
+
+    // Keep currentPageIndex in valid bounds
+    if (currentPageIndex >= rows.length) {
+        currentPageIndex = rows.length - 1;
+    }
+
     renderRows();
+}
+
+function goToPage(index) {
+    if (index >= 0 && index < rows.length) {
+        currentPageIndex = index;
+        triggerHaptic(20);
+        renderRows();
+        requestAnimationFrame(() => {
+            const container = document.getElementById('rows-container');
+            if (container) {
+                container.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
 }
 
 function updateRow(id, field, value) {
@@ -144,194 +169,238 @@ function renderRows() {
     const container = document.getElementById('rows-container');
     container.innerHTML = '';
 
+    // Calculate total area across ALL rows in the background
     let totalAreaSqM = 0;
     let totalAreaSqFt = 0;
-    let hasAnyArea = false;
+    let completedRowsWithArea = 0;
 
-    rows.forEach(row => {
-        const rowEl = document.createElement('div');
-        const isNewlyAdded = (lastAddedRowId === row.id);
-        rowEl.className = `row-card ${isNewlyAdded ? 'row-card-added' : ''}`;
-        rowEl.id = `row-card-${row.id}`;
-        const rowNum = row.id + 1;
-
-        const mm1 = getEffectiveValueInMm(row, 'val1', row.unit1);
-        const mm2 = getEffectiveValueInMm(row, 'val2', row.unit2);
-        const hasBothValues = mm1 !== null && mm2 !== null;
-        const hasAnyValue = mm1 !== null || mm2 !== null;
-        
-        // Area HTML for left column
-        let leftColHtml = '';
-        if (hasBothValues) {
-            const areaSqMm = mm1 * mm2;
-            const areaSqM = areaSqMm / 1000000;
-            const areaSqFt = areaSqM * 10.7639;
-            
-            totalAreaSqM += areaSqM;
-            totalAreaSqFt += areaSqFt;
-            hasAnyArea = true;
-            
-            leftColHtml = `
-                <div class="area-panel">
-                    <div class="area-panel-header">
-                        <span style="font-size: 1.4rem;">📐</span>
-                        <h3>Row ${rowNum} Area</h3>
-                    </div>
-                    <div class="area-card-metric">
-                        <div class="area-metric-label">Square Meters</div>
-                        <div class="area-value">${areaSqM.toFixed(3)} <span class="area-unit">sq m</span></div>
-                    </div>
-                    <div class="area-card-metric">
-                        <div class="area-metric-label">Square Feet</div>
-                        <div class="area-value">${areaSqFt.toFixed(3)} <span class="area-unit">sq ft</span></div>
-                    </div>
-                </div>
-            `;
-        } else if (hasAnyValue) {
-            // Only one value entered: prompt to enter the second value for area
-            leftColHtml = `
-                <div class="area-placeholder">
-                    <span style="font-size: 2rem; margin-bottom: 8px;">📏</span>
-                    <div>Enter both <strong>Width</strong> and <strong>Length</strong> to calculate the area for Row ${rowNum}.</div>
-                </div>
-            `;
+    rows.forEach(r => {
+        const m1 = getEffectiveValueInMm(r, 'val1', r.unit1);
+        const m2 = getEffectiveValueInMm(r, 'val2', r.unit2);
+        if (m1 !== null && m2 !== null) {
+            const sqMm = m1 * m2;
+            const sqM = sqMm / 1000000;
+            const sqFt = sqM * 10.7639;
+            totalAreaSqM += sqM;
+            totalAreaSqFt += sqFt;
+            completedRowsWithArea++;
         }
-
-        // Conversions HTML for right column
-        const conversions1 = calculateConversions(mm1);
-        let conv1Html = '';
-        if (conversions1) {
-            conv1Html = `
-                <div class="results-panel">
-                    <div class="results-panel-header">
-                        <h3>Width (${rowNum}) Conversions</h3>
-                    </div>
-                    <div class="result-grid">
-                        <div class="result-item"><div class="result-label">Millimeters</div><div class="result-value">${conversions1.mm} mm</div></div>
-                        <div class="result-item"><div class="result-label">Centimeters</div><div class="result-value">${conversions1.cm} cm</div></div>
-                        <div class="result-item"><div class="result-label">Meters</div><div class="result-value">${conversions1.m} m</div></div>
-                        <div class="result-item"><div class="result-label">Inches</div><div class="result-value">${conversions1.in}</div></div>
-                        <div class="result-item full-width"><div class="result-label">Feet & Inches</div><div class="result-value">${conversions1.ft_in}</div></div>
-                        <div class="result-item full-width"><div class="result-label">Yards, Feet & Inches</div><div class="result-value">${conversions1.yd_ft_in}</div></div>
-                    </div>
-                </div>
-            `;
-        }
-
-        const conversions2 = calculateConversions(mm2);
-        let conv2Html = '';
-        if (conversions2) {
-            conv2Html = `
-                <div class="results-panel">
-                    <div class="results-panel-header">
-                        <h3>Length (${rowNum}) Conversions</h3>
-                    </div>
-                    <div class="result-grid">
-                        <div class="result-item"><div class="result-label">Millimeters</div><div class="result-value">${conversions2.mm} mm</div></div>
-                        <div class="result-item"><div class="result-label">Centimeters</div><div class="result-value">${conversions2.cm} cm</div></div>
-                        <div class="result-item"><div class="result-label">Meters</div><div class="result-value">${conversions2.m} m</div></div>
-                        <div class="result-item"><div class="result-label">Inches</div><div class="result-value">${conversions2.in}</div></div>
-                        <div class="result-item full-width"><div class="result-label">Feet & Inches</div><div class="result-value">${conversions2.ft_in}</div></div>
-                        <div class="result-item full-width"><div class="result-label">Yards, Feet & Inches</div><div class="result-value">${conversions2.yd_ft_in}</div></div>
-                    </div>
-                </div>
-            `;
-        }
-
-        let rightColHtml = '';
-        if (conv1Html || conv2Html) {
-            rightColHtml = `
-                <div class="results-col-right">
-                    ${conv1Html}
-                    ${conv2Html}
-                </div>
-            `;
-        }
-
-        // Two-column results wrapper
-        let resultsSectionHtml = '';
-        if (hasAnyValue) {
-            resultsSectionHtml = `
-                <div class="row-results-container">
-                    <div class="results-col-left">
-                        ${leftColHtml}
-                    </div>
-                    ${rightColHtml}
-                </div>
-            `;
-        }
-
-        const unitOptions = ['mm', 'cm', 'm', 'in', 'ft', 'yd', 'ft_in'];
-        const formatUnitText = u => u === 'ft_in' ? 'ft & in' : u;
-
-        function getInputHtml(valPrefix, unitField) {
-            const currentUnit = row[unitField];
-            const selectHtml = `
-                <select onchange="updateRow(${row.id}, '${unitField}', this.value)" aria-label="Select unit">
-                    ${unitOptions.map(u => `<option value="${u}" ${currentUnit === u ? 'selected' : ''}>${formatUnitText(u)}</option>`).join('')}
-                </select>
-            `;
-            
-            if (currentUnit === 'ft_in') {
-                return `
-                    <div class="input-wrapper">
-                        <input type="text" readonly placeholder="ft" value="${row[valPrefix + '_ft'] || ''}" onclick="openCalc(${row.id}, '${valPrefix}_ft', this.value)" aria-label="Feet value">
-                        <input type="text" readonly placeholder="in" value="${row[valPrefix + '_in'] || ''}" onclick="openCalc(${row.id}, '${valPrefix}_in', this.value)" aria-label="Inches value">
-                        ${selectHtml}
-                    </div>
-                `;
-            } else {
-                return `
-                    <div class="input-wrapper">
-                        <input type="text" readonly placeholder="Tap to enter" value="${row[valPrefix] || ''}" onclick="openCalc(${row.id}, '${valPrefix}', this.value)" aria-label="Measurement value">
-                        ${selectHtml}
-                    </div>
-                `;
-            }
-        }
-
-        rowEl.innerHTML = `
-            <div class="row-header">
-                <div class="row-badge">
-                    <span class="row-num-tag">Row ${rowNum}</span>
-                </div>
-                ${rows.length > 1 ? `<button class="btn danger" onclick="removeRow(${row.id})">✕ Remove Row</button>` : ''}
-            </div>
-            <div class="input-group-container">
-                <div class="input-group">
-                    <label><span>Width</span></label>
-                    ${getInputHtml('val1', 'unit1')}
-                </div>
-                <div class="input-group">
-                    <label><span>Length</span></label>
-                    ${getInputHtml('val2', 'unit2')}
-                </div>
-            </div>
-            <div style="margin-bottom: 8px;">
-                <button class="btn primary add-row" onclick="addRow(true)">
-                    <span style="font-size: 1.4rem; line-height: 1;">＋</span> Add New Row
-                </button>
-            </div>
-            ${resultsSectionHtml}
-        `;
-        container.appendChild(rowEl);
     });
 
-    // Reset lastAddedRowId after rendering
-    lastAddedRowId = null;
-
-    // Fixed bottom overlay for total area
+    // Update TOP running total area overlay banner
     const totalContainer = document.getElementById('total-area-container');
-    if (hasAnyArea) {
+    const appContainer = document.querySelector('.app-container');
+
+    if (completedRowsWithArea > 0) {
         totalContainer.style.display = 'block';
+        if (appContainer) appContainer.classList.remove('no-top-bar');
         document.getElementById('total-area-sqm').innerText = totalAreaSqM.toFixed(3);
         document.getElementById('total-area-sqft').innerText = totalAreaSqFt.toFixed(3);
+        
+        const totalRowsCountEl = document.getElementById('total-rows-count');
+        if (totalRowsCountEl) {
+            totalRowsCountEl.innerText = `${completedRowsWithArea} of ${rows.length} ${rows.length === 1 ? 'Row' : 'Rows'}`;
+        }
     } else {
         totalContainer.style.display = 'none';
+        if (appContainer) appContainer.classList.add('no-top-bar');
     }
+
+    // Ensure valid currentPageIndex
+    if (currentPageIndex < 0) currentPageIndex = 0;
+    if (currentPageIndex >= rows.length) currentPageIndex = rows.length - 1;
+
+    const row = rows[currentPageIndex];
+    if (!row) return;
+
+    const rowNum = currentPageIndex + 1;
+    const totalPages = rows.length;
+
+    // 1. Pagination Navigation Bar (Top of Row Page)
+    const paginationBar = document.createElement('div');
+    paginationBar.className = 'pagination-bar';
+    paginationBar.innerHTML = `
+        <button class="btn-nav-page" ${currentPageIndex === 0 ? 'disabled' : ''} onclick="goToPage(${currentPageIndex - 1})" aria-label="Previous Row">
+            ◀ Prev Row
+        </button>
+        <div class="page-indicator-badge">
+            <span class="page-main-text">Row ${rowNum} of ${totalPages}</span>
+            <span class="page-sub-text">Page ${rowNum}</span>
+        </div>
+        <button class="btn-nav-page" ${currentPageIndex === totalPages - 1 ? 'disabled' : ''} onclick="goToPage(${currentPageIndex + 1})" aria-label="Next Row">
+            Next Row ▶
+        </button>
+    `;
+    container.appendChild(paginationBar);
+
+    // 2. Active Row Card
+    const rowEl = document.createElement('div');
+    rowEl.className = 'row-card-page';
+    rowEl.id = `row-page-${row.id}`;
+
+    const mm1 = getEffectiveValueInMm(row, 'val1', row.unit1);
+    const mm2 = getEffectiveValueInMm(row, 'val2', row.unit2);
+    const hasBothValues = mm1 !== null && mm2 !== null;
+    const hasAnyValue = mm1 !== null || mm2 !== null;
+
+    // Left Column: Area Output
+    let leftColHtml = '';
+    if (hasBothValues) {
+        const areaSqMm = mm1 * mm2;
+        const areaSqM = areaSqMm / 1000000;
+        const areaSqFt = areaSqM * 10.7639;
+
+        leftColHtml = `
+            <div class="area-panel">
+                <div class="area-panel-header">
+                    <span style="font-size: 1.4rem;">📐</span>
+                    <h3>Row ${rowNum} Area</h3>
+                </div>
+                <div class="area-card-metric">
+                    <div class="area-metric-label">Square Meters</div>
+                    <div class="area-value">${areaSqM.toFixed(3)} <span class="area-unit">sq m</span></div>
+                </div>
+                <div class="area-card-metric">
+                    <div class="area-metric-label">Square Feet</div>
+                    <div class="area-value">${areaSqFt.toFixed(3)} <span class="area-unit">sq ft</span></div>
+                </div>
+            </div>
+        `;
+    } else if (hasAnyValue) {
+        leftColHtml = `
+            <div class="area-placeholder">
+                <span style="font-size: 2rem; margin-bottom: 8px;">📏</span>
+                <div>Enter both <strong>Width</strong> and <strong>Length</strong> to calculate the area for Row ${rowNum}.</div>
+            </div>
+        `;
+    }
+
+    // Right Column: Conversions Output
+    const conversions1 = calculateConversions(mm1);
+    let conv1Html = '';
+    if (conversions1) {
+        conv1Html = `
+            <div class="results-panel">
+                <div class="results-panel-header">
+                    <h3>Width (${rowNum}) Conversions</h3>
+                </div>
+                <div class="result-grid">
+                    <div class="result-item"><div class="result-label">Millimeters</div><div class="result-value">${conversions1.mm} mm</div></div>
+                    <div class="result-item"><div class="result-label">Centimeters</div><div class="result-value">${conversions1.cm} cm</div></div>
+                    <div class="result-item"><div class="result-label">Meters</div><div class="result-value">${conversions1.m} m</div></div>
+                    <div class="result-item"><div class="result-label">Inches</div><div class="result-value">${conversions1.in}</div></div>
+                    <div class="result-item full-width"><div class="result-label">Feet & Inches</div><div class="result-value">${conversions1.ft_in}</div></div>
+                    <div class="result-item full-width"><div class="result-label">Yards, Feet & Inches</div><div class="result-value">${conversions1.yd_ft_in}</div></div>
+                </div>
+            </div>
+        `;
+    }
+
+    const conversions2 = calculateConversions(mm2);
+    let conv2Html = '';
+    if (conversions2) {
+        conv2Html = `
+            <div class="results-panel">
+                <div class="results-panel-header">
+                    <h3>Length (${rowNum}) Conversions</h3>
+                </div>
+                <div class="result-grid">
+                    <div class="result-item"><div class="result-label">Millimeters</div><div class="result-value">${conversions2.mm} mm</div></div>
+                    <div class="result-item"><div class="result-label">Centimeters</div><div class="result-value">${conversions2.cm} cm</div></div>
+                    <div class="result-item"><div class="result-label">Meters</div><div class="result-value">${conversions2.m} m</div></div>
+                    <div class="result-item"><div class="result-label">Inches</div><div class="result-value">${conversions2.in}</div></div>
+                    <div class="result-item full-width"><div class="result-label">Feet & Inches</div><div class="result-value">${conversions2.ft_in}</div></div>
+                    <div class="result-item full-width"><div class="result-label">Yards, Feet & Inches</div><div class="result-value">${conversions2.yd_ft_in}</div></div>
+                </div>
+            </div>
+        `;
+    }
+
+    let rightColHtml = '';
+    if (conv1Html || conv2Html) {
+        rightColHtml = `
+            <div class="results-col-right">
+                ${conv1Html}
+                ${conv2Html}
+            </div>
+        `;
+    }
+
+    // Two-column results container
+    let resultsSectionHtml = '';
+    if (hasAnyValue) {
+        resultsSectionHtml = `
+            <div class="row-results-container">
+                <div class="results-col-left">
+                    ${leftColHtml}
+                </div>
+                ${rightColHtml}
+            </div>
+        `;
+    }
+
+    const unitOptions = ['mm', 'cm', 'm', 'in', 'ft', 'yd', 'ft_in'];
+    const formatUnitText = u => u === 'ft_in' ? 'ft & in' : u;
+
+    function getInputHtml(valPrefix, unitField) {
+        const currentUnit = row[unitField];
+        const selectHtml = `
+            <select onchange="updateRow(${row.id}, '${unitField}', this.value)" aria-label="Select unit">
+                ${unitOptions.map(u => `<option value="${u}" ${currentUnit === u ? 'selected' : ''}>${formatUnitText(u)}</option>`).join('')}
+            </select>
+        `;
+        
+        if (currentUnit === 'ft_in') {
+            return `
+                <div class="input-wrapper">
+                    <input type="text" readonly placeholder="ft" value="${row[valPrefix + '_ft'] || ''}" onclick="openCalc(${row.id}, '${valPrefix}_ft', this.value)" aria-label="Feet value">
+                    <input type="text" readonly placeholder="in" value="${row[valPrefix + '_in'] || ''}" onclick="openCalc(${row.id}, '${valPrefix}_in', this.value)" aria-label="Inches value">
+                    ${selectHtml}
+                </div>
+            `;
+        } else {
+            return `
+                <div class="input-wrapper">
+                    <input type="text" readonly placeholder="Tap to enter" value="${row[valPrefix] || ''}" onclick="openCalc(${row.id}, '${valPrefix}', this.value)" aria-label="Measurement value">
+                    ${selectHtml}
+                </div>
+            `;
+        }
+    }
+
+    rowEl.innerHTML = `
+        <div class="row-header">
+            <div class="row-badge">
+                <span class="row-num-tag">Row ${rowNum}</span>
+                <span class="row-status-text">${hasBothValues ? '✓ Area Calculated' : 'Enter Width & Length'}</span>
+            </div>
+            ${totalPages > 1 ? `<button class="btn danger" onclick="removeRow(${row.id})">✕ Delete Row</button>` : ''}
+        </div>
+        
+        <div class="input-group-container">
+            <div class="input-group">
+                <label><span>Width</span></label>
+                ${getInputHtml('val1', 'unit1')}
+            </div>
+            <div class="input-group">
+                <label><span>Length</span></label>
+                ${getInputHtml('val2', 'unit2')}
+            </div>
+        </div>
+
+        ${resultsSectionHtml}
+
+        <div class="row-bottom-actions">
+            <button class="btn primary add-row-pagedown" onclick="addRow(true)">
+                <span style="font-size: 1.5rem; line-height: 1;">＋</span> Add New Row (Page Down)
+            </button>
+        </div>
+    `;
+
+    container.appendChild(rowEl);
 }
 
-// Calculator Logic
+// Calculator Keypad Logic
 function setupCalculator() {
     document.querySelectorAll('.calc-btn:not(#calc-enter)').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -414,7 +483,7 @@ function calculateCurrent() {
         case '/': result = curr !== 0 ? prev / curr : 0; break;
     }
     
-    // Check if result is a whole number
+    // Whole number check
     calcValue = result % 1 === 0 ? result.toString() : result.toFixed(4).replace(/\.?0+$/, '');
 }
 
