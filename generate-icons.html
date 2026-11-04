@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Icon PNG Generator</title>
+    <style>
+        body { font-family: sans-serif; padding: 24px; background: #0A1128; color: #fff; text-align: center; }
+        canvas { border: 2px solid #D97706; margin: 12px; border-radius: 12px; }
+        button { background: #D97706; color: #fff; border: none; padding: 12px 24px; font-size: 16px; border-radius: 8px; cursor: pointer; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>Vipin Eagle Icon Generator</h1>
+    <p>Renders icon.svg into 192x192 and 512x512 PNGs.</p>
+    <div>
+        <canvas id="c192" width="192" height="192"></canvas>
+        <canvas id="c512" width="512" height="512"></canvas>
+    </div>
+    <button onclick="downloadIcons()">Download PNGs</button>
+
+    <script>
+        const img = new Image();
+        img.onload = () => {
+            const ctx192 = document.getElementById('c192').getContext('2d');
+            ctx192.drawImage(img, 0, 0, 192, 192);
+
+            const ctx512 = document.getElementById('c512').getContext('2d');
+            ctx512.drawImage(img, 0, 0, 512, 512);
+        };
+        img.src = 'icon.svg';
+
+        function downloadCanvas(id, filename) {
+            const canvas = document.getElementById(id);
+            const a = document.createElement('a');
+            a.download = filename;
+            a.href = canvas.toDataURL('image/png');
+            a.click();
+        }
+
+        function downloadIcons() {
+            downloadCanvas('c192', 'icon-192.png');
+            setTimeout(() => downloadCanvas('c512', 'icon-512.png'), 400);
+        }
+    </script>
+</body>
+</html>

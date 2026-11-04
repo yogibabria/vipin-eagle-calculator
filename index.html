@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Vipin Eagle Calculator</title>
+    
+    <!-- PWA & Mobile Meta -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0A1128">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Vipin Eagle">
+    
+    <!-- Icons -->
+    <link rel="icon" type="image/svg+xml" href="icon.svg">
+    <link rel="apple-touch-icon" href="icon.svg">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <div class="header-branding">
+                <img src="icon.svg" alt="Vipin Eagle Logo" class="app-logo">
+                <div>
+                    <h1>Vipin Eagle Calculator</h1>
+                    <p class="subtitle">Offline Area & Measurement Converter</p>
+                </div>
+            </div>
+        </header>
+        
+        <main id="rows-container">
+            <!-- Rows will be dynamically injected here by JS -->
+        </main>
+    </div>
+
+    <!-- Fixed Bottom Single-Row Total Area Overlay -->
+    <div id="total-area-container" class="total-area-overlay">
+        <div class="total-overlay-content">
+            <div class="total-label-badge">
+                <span class="total-icon">Σ</span>
+                <span class="total-title">Total Area</span>
+            </div>
+            <div class="total-metrics-row">
+                <span class="total-pill metric-m">
+                    <span class="pill-val" id="total-area-sqm">0.000</span>
+                    <span class="pill-unit">sq m</span>
+                </span>
+                <span class="total-sep">•</span>
+                <span class="total-pill metric-ft">
+                    <span class="pill-val" id="total-area-sqft">0.000</span>
+                    <span class="pill-unit">sq ft</span>
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Calculator Modal -->
+    <div id="calc-modal" class="modal hidden">
+        <div class="modal-content">
+            <div class="calc-header">
+                <div id="calc-display">0</div>
+                <button id="calc-close" class="btn danger" aria-label="Close calculator">&times;</button>
+            </div>
+            <div class="calc-grid">
+                <button class="calc-btn" data-val="7">7</button>
+                <button class="calc-btn" data-val="8">8</button>
+                <button class="calc-btn" data-val="9">9</button>
+                <button class="calc-btn op" data-val="/">÷</button>
+
+                <button class="calc-btn" data-val="4">4</button>
+                <button class="calc-btn" data-val="5">5</button>
+                <button class="calc-btn" data-val="6">6</button>
+                <button class="calc-btn op" data-val="*">×</button>
+
+                <button class="calc-btn" data-val="1">1</button>
+                <button class="calc-btn" data-val="2">2</button>
+                <button class="calc-btn" data-val="3">3</button>
+                <button class="calc-btn op" data-val="-">−</button>
+
+                <button class="calc-btn clear" data-val="C">C</button>
+                <button class="calc-btn" data-val="0">0</button>
+                <button class="calc-btn" data-val=".">.</button>
+                <button class="calc-btn op" data-val="+">+</button>
+
+                <button class="calc-btn action" id="calc-enter" style="grid-column: span 4;">Done / Enter</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('Service Worker registered', reg))
+                    .catch(err => console.error('Service Worker registration failed', err));
+            });
+        }
+    </script>
+</body>
+</html>
