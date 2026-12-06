@@ -63,6 +63,12 @@ Vipin Eagle Calculator is built with a zero-runtime dependency design, ensuring 
 * Pinned permanently to the top of the viewport (`position: fixed; top: 0; left: 0; right: 0; z-index: 950`).
 * Aggregates square meters and square feet across **ALL** active rows with valid dimensions.
 
+### Currency Rates & Converter Feature (vs MYR)
+* **Title Bar Button:** Simple currency icon button in the top right of `.app-header` opens `#currency-modal`.
+* **Two-Row Rate Grid (Primary Goal):** Displays today's `USD`, `SGD`, `CNY`, `IDR`, `INR`, and `Euro` (`EUR`) rates against `MYR` in a 3×2 grid at the top. Tapping any card selects that currency.
+* **Bidirectional Calculator Conversion (Secondary Goal):** Below the rate grid, tapping either the Foreign Currency input or the `MYR (RM)` input opens the shared `#calc-modal` arithmetic keypad for live conversion.
+* **Background Load & Active-Only Refresh:** Loads cached rates from `localStorage` (`vipin_eagle_currency_rates_v1`), fetches fresh rates in the background on app launch (`open.er-api.com` with `currency-api` fallback), and refreshes every 30 minutes **only when `document.visibilityState === 'visible'`**.
+
 ---
 
 ## 3. Mathematical Formulas & Conversion Engine

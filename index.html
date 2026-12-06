@@ -49,11 +49,72 @@
                     <p class="subtitle">Offline Area & Measurement Converter</p>
                 </div>
             </div>
+            <button id="currency-btn" class="currency-header-btn" onclick="openCurrencyModal()" aria-label="Currency Converter" title="Currency Rates & Converter">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9"></circle>
+                    <path d="M14.8 9a2.5 2.5 0 0 0-2.3-1.5h-1a2.2 2.2 0 0 0 0 4.4h1a2.2 2.2 0 0 1 0 4.4h-1a2.5 2.5 0 0 1-2.3-1.5"></path>
+                    <path d="M12 6v1.5M12 16.5V18"></path>
+                </svg>
+            </button>
         </header>
         
         <main id="rows-container">
             <!-- Paginated Active Row Page injected by JS -->
         </main>
+    </div>
+
+    <!-- Currency Converter Modal -->
+    <div id="currency-modal" class="modal currency-modal hidden">
+        <div class="currency-modal-content">
+            <div class="currency-modal-header">
+                <div>
+                    <h2>Currency Rates (vs MYR)</h2>
+                    <p id="currency-updated-text" class="currency-updated-text">Loading rates...</p>
+                </div>
+                <div class="currency-header-actions">
+                    <button id="currency-refresh-btn" class="btn-currency-refresh" onclick="refreshCurrencyRates(true)" aria-label="Refresh rates" title="Refresh Rates">↻</button>
+                    <button id="currency-close-btn" class="btn danger" onclick="closeCurrencyModal()" aria-label="Close currency converter">&times;</button>
+                </div>
+            </div>
+
+            <!-- Top: 2-Row Exchange Rate Grid (Primary Goal: Quick View) -->
+            <div id="currency-rates-grid" class="currency-rates-grid">
+                <!-- 6 currency cards (2 rows x 3 columns) injected by JS -->
+            </div>
+
+            <!-- Bottom: Currency Conversion with Calculator Keypad (Secondary Goal) -->
+            <div class="currency-converter-box">
+                <div class="currency-converter-title">Convert Currency</div>
+                <div class="currency-inputs-row">
+                    <div class="input-group currency-input-group">
+                        <label for="currency-select">
+                            <span id="currency-foreign-label">Foreign Amount</span>
+                        </label>
+                        <div class="input-wrapper">
+                            <input type="text" id="currency-foreign-input" readonly placeholder="Tap to enter" onclick="openCurrencyCalc('foreign')">
+                            <select id="currency-select" onchange="onCurrencySelectChange(this.value)" aria-label="Select foreign currency">
+                                <option value="USD">USD</option>
+                                <option value="SGD">SGD</option>
+                                <option value="CNY">CNY</option>
+                                <option value="IDR">IDR</option>
+                                <option value="INR">INR</option>
+                                <option value="EUR">EUR</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="currency-equals-sep">=</div>
+
+                    <div class="input-group currency-input-group">
+                        <label><span>MYR (RM)</span></label>
+                        <div class="input-wrapper">
+                            <input type="text" id="currency-myr-input" readonly placeholder="Tap to enter" onclick="openCurrencyCalc('myr')">
+                            <span class="myr-unit-badge">MYR</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Calculator Modal -->

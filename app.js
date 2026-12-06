@@ -33,6 +33,7 @@ function triggerHaptic(pattern = [30, 20, 30]) {
 document.addEventListener('DOMContentLoaded', () => {
     setupCalculator();
     addRow(false); // Add initial row without vibration/jump
+    initCurrencyFeature(); // Load currency rates in background on launch
 });
 
 function addRow(shouldScroll = true) {
@@ -462,7 +463,18 @@ function setupCalculator() {
 
 window.openCalc = function(rowId, field, currentValue) {
     triggerHaptic(20);
-    activeInputId = { rowId, field };
+    activeInputId = { type: 'row', rowId, field };
+    calcValue = currentValue || '0';
+    calcOperation = null;
+    calcPreviousValue = null;
+    updateCalcDisplay();
+    document.getElementById('calc-modal').classList.remove('hidden');
+};
+
+window.openCurrencyCalc = function(side) {
+    triggerHaptic(20);
+    const currentValue = side === 'foreign' ? currencyState.foreignAmount : currencyState.myrAmount;
+    activeInputId = { type: 'currency', side };
     calcValue = currentValue || '0';
     calcOperation = null;
     calcPreviousValue = null;
@@ -504,7 +516,11 @@ function handleCalcInput(input) {
 
     // Instantly update the input box as we type
     if (activeInputId) {
-        updateRow(activeInputId.rowId, activeInputId.field, calcValue);
+        if (activeInputId.type === 'currency') {
+            updateCurrencyFromCalc(activeInputId.side, calcValue);
+        } else {
+            updateRow(activeInputId.rowId, activeInputId.field, calcValue);
+        }
     }
 }
 
@@ -533,4 +549,278 @@ function updateCalcDisplay() {
     } else {
         display.innerText = calcValue;
     }
+}
+
+
+// ==========================================================================
+// Currency Rates & Converter Feature (vs MYR)
+// ==========================================================================
+const CURRENCY_CACHE_KEY = 'vipin_eagle_currency_rates_v1';
+const CURRENCY_REFRESH_MS = 30 * 60 * 1000; // 30 minutes
+const CURRENCY_ITEMS = [
+    { code: 'USD', label: 'USD' },
+    { code: 'SGD', label: 'SGD' },
+    { code: 'CNY', label: 'CNY' },
+    { code: 'IDR', label: 'IDR' },
+    { code: 'INR', label: 'INR' },
+    { code: 'EUR', label: 'Euro' }
+];
+
+// Default fallback rates (1 Foreign Currency = X MYR) used only if never fetched online
+const DEFAULT_RATES_VS_MYR = {
+    USD: 4.4500,
+    SGD: 3.3100,
+    CNY: 0.6150,
+    IDR: 0.00028,
+    INR: 0.0525,
+    EUR: 4.7200
+};
+
+const currencyState = {
+    rates: { ...DEFAULT_RATES_VS_MYR },
+    lastFetchedAt: 0,
+    isLive: false,
+    isFetching: false,
+    selectedCurrency: 'USD',
+    foreignAmount: '',
+    myrAmount: '',
+    lastEditedSide: 'foreign'
+};
+
+let currencyRefreshTimer = null;
+
+function initCurrencyFeature() {
+    loadCachedCurrencyRates();
+    renderCurrencyRatesGrid();
+    renderCurrencyInputs();
+
+    // Load currency rates in the background on app launch
+    refreshCurrencyRates(false);
+
+    // Refresh every 30 mins ONLY when the app is active (visible)
+    if (currencyRefreshTimer) clearInterval(currencyRefreshTimer);
+    currencyRefreshTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+            refreshCurrencyRates(false);
+        }
+    }, CURRENCY_REFRESH_MS);
+
+    // If user returns to the app after >= 30 mins inactive, refresh immediately
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            const elapsed = Date.now() - currencyState.lastFetchedAt;
+            if (elapsed >= CURRENCY_REFRESH_MS) {
+                refreshCurrencyRates(false);
+            }
+        }
+    });
+}
+
+function loadCachedCurrencyRates() {
+    try {
+        const raw = localStorage.getItem(CURRENCY_CACHE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.rates) {
+            currencyState.rates = { ...DEFAULT_RATES_VS_MYR, ...parsed.rates };
+            currencyState.lastFetchedAt = parsed.lastFetchedAt || 0;
+            currencyState.isLive = Boolean(parsed.isLive);
+        }
+    } catch (e) {
+        // Ignore storage errors
+    }
+}
+
+function saveCachedCurrencyRates() {
+    try {
+        localStorage.setItem(CURRENCY_CACHE_KEY, JSON.stringify({
+            rates: currencyState.rates,
+            lastFetchedAt: currencyState.lastFetchedAt,
+            isLive: currencyState.isLive
+        }));
+    } catch (e) {
+        // Ignore storage errors
+    }
+}
+
+async function refreshCurrencyRates(isManual = false) {
+    if (currencyState.isFetching) return;
+    if (isManual) triggerHaptic(20);
+
+    currencyState.isFetching = true;
+    const refreshBtn = document.getElementById('currency-refresh-btn');
+    if (refreshBtn) refreshBtn.classList.add('spinning');
+
+    let updatedRates = null;
+
+    // Primary API: ExchangeRate-API Open Access (base MYR -> 1 MYR = X Foreign)
+    try {
+        const res = await fetch('https://open.er-api.com/v6/latest/MYR', { cache: 'no-store' });
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.rates) {
+                const nextRates = {};
+                CURRENCY_ITEMS.forEach(item => {
+                    const r = data.rates[item.code];
+                    if (typeof r === 'number' && r > 0) {
+                        nextRates[item.code] = 1 / r;
+                    }
+                });
+                if (Object.keys(nextRates).length === CURRENCY_ITEMS.length) {
+                    updatedRates = nextRates;
+                }
+            }
+        }
+    } catch (e) {
+        // Fall through to secondary API
+    }
+
+    // Fallback API: fawazahmed0 currency-api on jsDelivr
+    if (!updatedRates) {
+        try {
+            const res = await fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/myr.json', { cache: 'no-store' });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && data.myr) {
+                    const nextRates = {};
+                    CURRENCY_ITEMS.forEach(item => {
+                        const r = data.myr[item.code.toLowerCase()];
+                        if (typeof r === 'number' && r > 0) {
+                            nextRates[item.code] = 1 / r;
+                        }
+                    });
+                    if (Object.keys(nextRates).length === CURRENCY_ITEMS.length) {
+                        updatedRates = nextRates;
+                    }
+                }
+            }
+        } catch (e) {
+            // Offline or unreachable; keep cached rates
+        }
+    }
+
+    if (updatedRates) {
+        currencyState.rates = updatedRates;
+        currencyState.lastFetchedAt = Date.now();
+        currencyState.isLive = true;
+        saveCachedCurrencyRates();
+        recalculateCurrencyConversion();
+    }
+
+    currencyState.isFetching = false;
+    if (refreshBtn) refreshBtn.classList.remove('spinning');
+    renderCurrencyRatesGrid();
+    renderCurrencyInputs();
+}
+
+function formatRateAgainstMyr(rate) {
+    if (typeof rate !== 'number' || isNaN(rate)) return '—';
+    return rate < 0.01 ? rate.toFixed(5) : rate.toFixed(4);
+}
+
+function formatUpdatedTimestamp() {
+    if (!currencyState.lastFetchedAt) {
+        return currencyState.isLive ? 'Updated just now' : 'Offline estimated rates';
+    }
+    const d = new Date(currencyState.lastFetchedAt);
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return currencyState.isLive ? `Updated ${timeStr} • Auto 30m` : `Cached ${timeStr} (Offline)`;
+}
+
+function renderCurrencyRatesGrid() {
+    const grid = document.getElementById('currency-rates-grid');
+    const updatedText = document.getElementById('currency-updated-text');
+
+    if (updatedText) {
+        updatedText.innerText = formatUpdatedTimestamp();
+    }
+
+    if (!grid) return;
+    grid.innerHTML = CURRENCY_ITEMS.map(item => {
+        const rate = currencyState.rates[item.code];
+        const isActive = currencyState.selectedCurrency === item.code;
+        return `
+            <button type="button" class="currency-rate-card ${isActive ? 'active' : ''}" onclick="selectCurrencyFromCard('${item.code}')">
+                <div class="currency-code">${item.label}</div>
+                <div class="currency-rate-val">${formatRateAgainstMyr(rate)}</div>
+                <div class="currency-rate-unit">MYR</div>
+            </button>
+        `;
+    }).join('');
+}
+
+function renderCurrencyInputs() {
+    const foreignInput = document.getElementById('currency-foreign-input');
+    const myrInput = document.getElementById('currency-myr-input');
+    const selectEl = document.getElementById('currency-select');
+    const foreignLabel = document.getElementById('currency-foreign-label');
+
+    const activeItem = CURRENCY_ITEMS.find(c => c.code === currencyState.selectedCurrency) || CURRENCY_ITEMS[0];
+
+    if (selectEl) selectEl.value = currencyState.selectedCurrency;
+    if (foreignLabel) foreignLabel.innerText = `${activeItem.label} Amount`;
+    if (foreignInput) foreignInput.value = currencyState.foreignAmount;
+    if (myrInput) myrInput.value = currencyState.myrAmount;
+}
+
+window.openCurrencyModal = function() {
+    triggerHaptic(20);
+    renderCurrencyRatesGrid();
+    renderCurrencyInputs();
+    const modal = document.getElementById('currency-modal');
+    if (modal) modal.classList.remove('hidden');
+};
+
+window.closeCurrencyModal = function() {
+    triggerHaptic(15);
+    const modal = document.getElementById('currency-modal');
+    if (modal) modal.classList.add('hidden');
+};
+
+window.selectCurrencyFromCard = function(code) {
+    triggerHaptic(15);
+    currencyState.selectedCurrency = code;
+    recalculateCurrencyConversion();
+    renderCurrencyRatesGrid();
+    renderCurrencyInputs();
+};
+
+window.onCurrencySelectChange = function(code) {
+    triggerHaptic(15);
+    currencyState.selectedCurrency = code;
+    recalculateCurrencyConversion();
+    renderCurrencyRatesGrid();
+    renderCurrencyInputs();
+};
+
+function recalculateCurrencyConversion() {
+    const rate = currencyState.rates[currencyState.selectedCurrency];
+    if (!rate || rate <= 0) return;
+
+    if (currencyState.lastEditedSide === 'foreign') {
+        const val = parseFloat(currencyState.foreignAmount);
+        if (currencyState.foreignAmount === '' || isNaN(val)) {
+            currencyState.myrAmount = '';
+        } else {
+            currencyState.myrAmount = (val * rate).toFixed(2);
+        }
+    } else {
+        const val = parseFloat(currencyState.myrAmount);
+        if (currencyState.myrAmount === '' || isNaN(val)) {
+            currencyState.foreignAmount = '';
+        } else {
+            currencyState.foreignAmount = (val / rate).toFixed(2);
+        }
+    }
+}
+
+function updateCurrencyFromCalc(side, valStr) {
+    currencyState.lastEditedSide = side;
+    if (side === 'foreign') {
+        currencyState.foreignAmount = valStr;
+    } else {
+        currencyState.myrAmount = valStr;
+    }
+    recalculateCurrencyConversion();
+    renderCurrencyInputs();
 }
